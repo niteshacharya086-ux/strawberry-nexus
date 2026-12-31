@@ -36,6 +36,7 @@ jobs:
       - name: Check frontend and WASM
         working-directory: apps/web
         run: |
+          pnpm wasm
           pnpm typecheck
           pnpm test
           pnpm build

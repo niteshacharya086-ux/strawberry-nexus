@@ -41,6 +41,7 @@ jobs:
         working-directory: apps/web
         run: |
           pnpm install --frozen-lockfile
+          pnpm wasm
           pnpm typecheck
           pnpm test
           pnpm build
