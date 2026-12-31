@@ -1,16 +1,44 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { IDBFactory } from 'fake-indexeddb'
 import { createLocalDatabase, result } from '../src/lib/local-db'
-import { DOCUMENT_VERSION, completeOperation, createSnapshot, discardOperation, listOperations, listProjects, listSnapshots, localDb, saveProject, type Operation } from '../src/lib/storage'
+import { DOCUMENT_VERSION, completeOperation, createSnapshot, deleteArchivedProject, discardOperation, getStoredProject, listOperations, listProjects, listSnapshots, localDb, readMapBlob, saveProject, storeMapBlob, type Operation } from '../src/lib/storage'
 import { newProject } from '../src/lib/projects'
 
 beforeEach(async () => {
-  await localDb.transaction(['projects', 'snapshots', 'operations'], 'readwrite', async tx => {
-    for (const name of ['projects', 'snapshots', 'operations']) await result(tx.objectStore(name).clear())
+  await localDb.transaction(['projects', 'snapshots', 'operations', 'mapBlobs'], 'readwrite', async tx => {
+    for (const name of ['projects', 'snapshots', 'operations', 'mapBlobs']) await result(tx.objectStore(name).clear())
   })
 })
 
 describe('versioned local storage', () => {
+  it('deletes only an archived project and its snapshots, preserving shared images', async () => {
+    const asset = { id: crypto.randomUUID(), name: 'map.png', mime: 'image/png', width: 1, height: 1, bytes: 1 }
+    const unique = { ...asset, id: crypto.randomUUID() }
+    const a = { ...newProject('A', 'Guild A'), mapAssets: [asset, unique] }
+    const b = { ...newProject('B', 'Guild B'), mapAssets: [asset] }
+    await storeMapBlob(asset.id, new Blob(['a']))
+    await storeMapBlob(unique.id, new Blob(['b']))
+    await saveProject(a, null); await saveProject(b, null)
+    await createSnapshot(a.id); await createSnapshot(b.id)
+    await expect(deleteArchivedProject(a.id, 0)).rejects.toThrow('Archive')
+    await saveProject({ ...a, archived: true, revision: 1 }, 0)
+    await expect(deleteArchivedProject(a.id, 0)).rejects.toThrow('another tab')
+    await deleteArchivedProject(a.id, 1)
+    expect(await getStoredProject(a.id)).toBeUndefined()
+    expect(await getStoredProject(b.id)).toBeTruthy()
+    expect((await listSnapshots()).map(s => s.projectId)).toEqual([b.id])
+    expect(await readMapBlob(asset.id)).toBeTruthy()
+    expect(await readMapBlob(unique.id)).toBeUndefined()
+  })
+  it('does not delete a project with an interrupted save', async () => {
+    const project = { ...newProject('A', 'Guild'), archived: true }
+    await saveProject(project, null)
+    const op: Operation = { projectId: project.id, token: crypto.randomUUID(), expectedRevision: 0,
+      createdAt: new Date().toISOString(), schemaVersion: DOCUMENT_VERSION, project: { ...project, revision: 1 } }
+    await localDb.transaction(['operations'], 'readwrite', tx => result(tx.objectStore('operations').add(op)))
+    await expect(deleteArchivedProject(project.id, 0)).rejects.toThrow('interrupted save')
+    expect(await getStoredProject(project.id)).toBeTruthy()
+  })
   it('can reopen after a blocked upgrade is released', async () => {
     const factory = new IDBFactory()
     const request = factory.open('blocked-upgrade', 6)

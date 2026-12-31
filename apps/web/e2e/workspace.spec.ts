@@ -1,6 +1,29 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
+test('permanently delete an archived project after confirming its name', async ({ page, isMobile }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Create project' }).first().click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Project name').fill('Disposable example')
+  await dialog.getByLabel('Guild name').fill('Example guild')
+  await dialog.getByRole('button', { name: 'Create project' }).click()
+  if (isMobile) await page.getByRole('button', { name: 'Open navigation' }).click()
+  await page.getByRole('link', { name: 'Guild Management' }).click()
+  await page.getByRole('button', { name: 'Archive project' }).click()
+  if (isMobile) await page.getByRole('button', { name: 'Open navigation' }).click()
+  await page.getByRole('link', { name: 'File Manager' }).click()
+  await page.getByRole('button', { name: 'Delete permanently' }).click()
+  await dialog.getByLabel('Type Disposable example to confirm').fill('wrong')
+  await dialog.getByRole('button', { name: 'Delete permanently' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('exact project name')
+  await dialog.getByLabel('Type Disposable example to confirm').fill('Disposable example')
+  await dialog.getByRole('button', { name: 'Delete permanently' }).click()
+  await expect(dialog).toBeHidden()
+  await page.reload()
+  await expect(page.getByText('Your library is empty')).toBeVisible()
+})
+
 test('create a local workspace and navigate after reload', async ({ page, isMobile }) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))

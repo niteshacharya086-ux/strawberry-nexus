@@ -11,9 +11,10 @@ import type { DialogKind } from './dialogs'
 import type { ExternalVideo } from '../lib/models'
 
 export function DataManager({ open }: { open: (kind: DialogKind) => void }) {
-  const { projects, select, execute, importProject, snapshot, restore, recover, discardRecovery, problems, notify } = useWorkspace()
+  const { projects, select, execute, importProject, snapshot, restore, deleteProject, recover, discardRecovery, problems, notify } = useWorkspace()
   const input = useRef<HTMLInputElement>(null)
   const [preview, setPreview] = useState<ImportPreview | null>(null)
+  const [deleting, setDeleting] = useState<typeof projects[number] | null>(null)
   const [videoProject, setVideoProject] = useState<{ projectId: string; video?: ExternalVideo } | null>(null)
   const [busy, setBusy] = useState(false)
   const [snapshots, setSnapshots] = useState<Snapshot[]>([])
@@ -64,9 +65,19 @@ export function DataManager({ open }: { open: (kind: DialogKind) => void }) {
           <Button onClick={() => { select(p.id); navigate('guild') }}>Open</Button>
           <Button disabled={busy} onClick={() => void run(() => snapshot(p.id))}>Snapshot</Button>
           <Button disabled={p.archived} onClick={() => setVideoProject({ projectId: p.id })}>Video reference</Button>
+          {p.archived && <Button disabled={busy} onClick={() => setDeleting(p)}>Delete permanently</Button>}
           <button className="icon-button" aria-label={'Export ' + p.name} title="Export JSON" onClick={() => exportProject(p, 'nexus-' + p.id + '.json')}><Download size={17} /></button>
         </div>)}</div>}
     </Panel>
+    {deleting && <Modal title="Delete project permanently" description="This permanently removes the project and its local snapshots. This cannot be undone. Export a backup first if you need one." onClose={() => setDeleting(null)}>
+      <AsyncForm submitLabel="Delete permanently" onClose={() => setDeleting(null)} onSubmit={async data => {
+        if (data.get('confirmation') !== deleting.name) throw new Error('Enter the exact project name to confirm deletion.')
+        await deleteProject(deleting)
+        await refresh()
+      }}>
+        <Field label={'Type ' + deleting.name + ' to confirm'}><input name="confirmation" required autoComplete="off" /></Field>
+      </AsyncForm>
+    </Modal>}
     {projects.some(p => p.externalVideos?.length) && <Panel className="data-section">
       <div className="panel-heading"><h2>External video references</h2></div>
       {projects.flatMap(p => (p.externalVideos ?? []).map(video => <div className="library-row recovery-row" key={p.id + video.id}>

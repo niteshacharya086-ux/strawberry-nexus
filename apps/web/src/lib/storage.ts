@@ -129,3 +129,49 @@ export async function listSnapshots(): Promise<Snapshot[]> {
 export async function getStoredProject(projectId: string): Promise<StoredProject | undefined> {
   return localDb.transaction(['projects'], 'readonly', tx => getProject(tx, projectId))
 }
+
+function imageReferences(project: Project | undefined): Set<string> | null {
+  if (!project || typeof project.id !== 'string' || !Array.isArray(project.boards)) return null
+  try {
+    const ids = new Set<string>()
+    for (const asset of project.mapAssets ?? []) ids.add(asset.id)
+    for (const board of [...project.boards, ...(project.mapVersions ?? []).map(v => v.board)]) {
+      if (board.backgroundAssetId) ids.add(board.backgroundAssetId)
+      for (const layer of board.layers) for (const element of layer.elements) {
+        if (element.type === 'icon') ids.add(element.assetId)
+      }
+    }
+    return [...ids].every(id => typeof id === 'string' && id.length > 0) ? ids : null
+  } catch { return null }
+}
+
+/** Permanently remove an archived project and its snapshots in one transaction. */
+export async function deleteArchivedProject(projectId: string, expectedRevision: number): Promise<void> {
+  await localDb.transaction(['projects', 'snapshots', 'operations', 'mapBlobs'], 'readwrite', async tx => {
+    const current = await getProject(tx, projectId)
+    if (!current) throw new Error('Project no longer exists.')
+    checkRevision(current, expectedRevision)
+    if (!current.project.archived) throw new Error('Archive the project before permanently deleting it.')
+    const operations = await result(tx.objectStore('operations').getAll() as IDBRequest<Operation[]>)
+    if (operations.some(op => op.projectId === projectId)) throw new StorageConflict('pending', 'Resolve this project’s interrupted save before deleting it.')
+    const snapshotsStore = tx.objectStore('snapshots')
+    const snapshots = await result(snapshotsStore.getAll() as IDBRequest<Snapshot[]>)
+    const projects = await result(tx.objectStore('projects').getAll() as IDBRequest<StoredProject[]>)
+    const ownedSnapshots = snapshots.filter(s => s.projectId === projectId)
+    const candidates = [current.project, ...ownedSnapshots.map(s => s.schemaVersion === DOCUMENT_VERSION ? s.project : undefined)].map(imageReferences)
+    const remaining = [
+      ...projects.filter(p => p.id !== projectId).map(p => p.schemaVersion === DOCUMENT_VERSION ? p.project : undefined),
+      ...snapshots.filter(s => s.projectId !== projectId).map(s => s.schemaVersion === DOCUMENT_VERSION ? s.project : undefined),
+      ...operations.map(op => op.schemaVersion === DOCUMENT_VERSION ? op.project : undefined),
+    ]
+    // Unknown records may still reference images. Preserve blobs whenever ownership is uncertain.
+    const references = remaining.map(imageReferences)
+    if (references.every(ids => ids !== null) && candidates.every(ids => ids !== null)) {
+      const retained = new Set(references.flatMap(ids => [...(ids ?? [])]))
+      const removable = new Set(candidates.flatMap(ids => [...(ids ?? [])]))
+      for (const assetId of removable) if (!retained.has(assetId)) await result(tx.objectStore('mapBlobs').delete(assetId))
+    }
+    for (const snapshot of ownedSnapshots) await result(snapshotsStore.delete(snapshot.id))
+    await result(tx.objectStore('projects').delete(projectId))
+  })
+}

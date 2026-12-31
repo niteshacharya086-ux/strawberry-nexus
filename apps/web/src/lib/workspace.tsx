@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { core, initializeCore } from './core'
-import { DOCUMENT_VERSION, readProjectRecords, saveProject, completeOperation, discardOperation, createSnapshot, listOperations, type Operation, type Snapshot, type StoredProject } from './storage'
+import { DOCUMENT_VERSION, readProjectRecords, saveProject, completeOperation, discardOperation, createSnapshot, deleteArchivedProject, listOperations, type Operation, type Snapshot, type StoredProject } from './storage'
 import { copyProject, validateOperation, validateSnapshot } from './data-management'
 import { makeRequest, newProject } from './projects'
 import type { Command, Project } from './models'
@@ -14,6 +14,7 @@ type Workspace = {
   select: (id: string) => void; create: (name: string, guild: string) => Promise<void>
   execute: (command: Command, projectId?: string) => Promise<void>; importProject: (project: Project, asCopy: boolean) => Promise<void>
   snapshot: (id: string) => Promise<void>; restore: (snapshot: Snapshot) => Promise<void>
+  deleteProject: (project: Project) => Promise<void>
   recover: (operation: Operation, asCopy: boolean) => Promise<void>; discardRecovery: (operation: Operation) => Promise<void>
   retrySave: () => Promise<void>; discardDraft: () => Promise<void>
   notify: (message: string, tone?: Notice['tone']) => void; notices: Notice[]; dismiss: (id: string) => void
@@ -105,6 +106,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     await createSnapshot(id)
     notify('Backup snapshot created')
   }
+  const deleteProject = async (project: Project) => {
+    if (saving.current || draft) throw new Error('Resolve pending changes before deleting a project.')
+    saving.current = true
+    try {
+      await deleteArchivedProject(project.id, project.revision)
+      setProjects(items => items.filter(p => p.id !== project.id))
+      setActiveId(id => id === project.id ? projects.find(p => p.id !== project.id && !p.archived)?.id : id)
+      notify('Project permanently deleted')
+    } finally { saving.current = false }
+  }
   const restore = async (entry: Snapshot) => {
     await persist(copyProject(validateSnapshot(entry)), null)
     notify('Snapshot restored as a separate project')
@@ -155,7 +166,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     try { localStorage.setItem('nexus-reduced-motion', String(value)) } catch { notify('Preference could not be saved', 'error') }
   }
   return <Context.Provider value={{ status, error, projects, active, problems, saveStatus, draft, pendingCount, select: setActiveId,
-    create, execute, importProject, snapshot, restore, recover, discardRecovery, retrySave, discardDraft,
+    create, execute, importProject, snapshot, restore, deleteProject, recover, discardRecovery, retrySave, discardDraft,
     notify, notices, dismiss, reducedMotion, setReducedMotion }}>{children}</Context.Provider>
 }
 export function useWorkspace(): Workspace {
