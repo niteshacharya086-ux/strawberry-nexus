@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/core",
+  "crates/domain",
+  "crates/player_engine",
+  "crates/team_engine",
+  "crates/strategy_engine",
+  "crates/map_engine",
+  "crates/battle_engine",
+  "crates/analytics_engine",
+  "crates/validation",
+  "crates/shared_types",
+]
