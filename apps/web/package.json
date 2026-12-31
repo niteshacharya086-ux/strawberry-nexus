@@ -1,0 +1,39 @@
+{
+  "name": "@nexus/web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "wasm": "node scripts/build-wasm.mjs",
+    "dev": "pnpm wasm && vite",
+    "build": "pnpm wasm && tsc -b && vite build && node scripts/build-offline.mjs",
+    "test": "vitest run",
+    "bench:map": "node --experimental-strip-types scripts/bench-map.mjs",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc -b",
+    "preview": "vite preview",
+    "test:wasm": "node scripts/test-wasm.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "1.97.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "fake-indexeddb": "6.2.9",
+    "jsdom": "31.3.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

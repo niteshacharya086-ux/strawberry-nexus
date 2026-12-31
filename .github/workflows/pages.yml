@@ -1,0 +1,75 @@
+name: Publish GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      NEXUS_BASE_PATH: /
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Prepare Rust and WASM tools
+        run: |
+          rustup component add rustfmt clippy
+          rustup target add wasm32-unknown-unknown
+          version=$(node apps/web/scripts/wasm-bindgen-version.mjs)
+          cargo install wasm-bindgen-cli --version "$version" --locked
+      - name: Verify Rust
+        run: |
+          cargo fmt --all --check
+          cargo check --workspace --locked
+          cargo test --workspace --locked
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Install and verify frontend
+        working-directory: apps/web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm test
+          pnpm build
+          pnpm test:wasm
+          pnpm exec playwright install --with-deps chromium
+          pnpm test:e2e --reporter=line
+      - name: Build and verify Pages artifact
+        working-directory: apps/web
+        env:
+          NEXUS_BASE_PATH: /strawberry-nexus/
+        run: |
+          pnpm build
+          node scripts/verify-pages.mjs
+          pnpm exec playwright test --config playwright.pages.config.ts --reporter=line
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: apps/web/dist
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy successful build
+        id: deployment
+        uses: actions/deploy-pages@v4

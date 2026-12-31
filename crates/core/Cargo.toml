@@ -1,5 +1,26 @@
 [package]
 name = "nexus-core"
-version = "0.1.0"
-edition = "2021"
-publish = false
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+wasm = ["dep:wasm-bindgen", "dep:serde-wasm-bindgen"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+shared_types.workspace = true
+domain.workspace = true
+player_engine.workspace = true
+team_engine.workspace = true
+strategy_engine.workspace = true
+map_engine.workspace = true
+battle_engine.workspace = true
+analytics_engine.workspace = true
+validation.workspace = true
+wasm-bindgen = { workspace = true, optional = true }
+serde-wasm-bindgen = { workspace = true, optional = true }

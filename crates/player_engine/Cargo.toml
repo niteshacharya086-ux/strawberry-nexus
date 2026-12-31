@@ -1,5 +1,10 @@
 [package]
 name = "nexus-player-engine"
-version = "0.1.0"
-edition = "2021"
-publish = false
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+shared_types.workspace = true
+domain.workspace = true

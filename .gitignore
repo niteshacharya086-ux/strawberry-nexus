@@ -6,6 +6,8 @@ node_modules/
 dist/
 .vite/
 coverage/
+test-results/
+playwright-report/
 *.tsbuildinfo
 # WebAssembly build output
 **/pkg/
@@ -21,3 +23,6 @@ coverage/
 *~
 .DS_Store
 Thumbs.db
+
+# Generated WASM bindings
+/apps/web/src/wasm/

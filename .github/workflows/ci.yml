@@ -1,0 +1,47 @@
+name: Foundation checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    env:
+      # Browser tests use the preview server root. Pages builds use the default project path.
+      NEXUS_BASE_PATH: /
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Prepare Rust and WASM tools
+        run: |
+          rustup component add rustfmt clippy
+          rustup target add wasm32-unknown-unknown
+          version=$(node apps/web/scripts/wasm-bindgen-version.mjs)
+          cargo install wasm-bindgen-cli --version "$version" --locked
+      - name: Check Rust
+        run: |
+          cargo fmt --all --check
+          cargo check --workspace --locked
+          cargo test --workspace --locked
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Install frontend dependencies
+        working-directory: apps/web
+        run: pnpm install --frozen-lockfile
+      - name: Check frontend and WASM
+        working-directory: apps/web
+        run: |
+          pnpm typecheck
+          pnpm test
+          pnpm build
+          pnpm test:wasm
+      - name: Run browser tests
+        working-directory: apps/web
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm test:e2e --reporter=line

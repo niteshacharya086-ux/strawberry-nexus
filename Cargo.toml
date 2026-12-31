@@ -1,14 +1,24 @@
 [workspace]
 resolver = "2"
-members = [
-  "crates/core",
-  "crates/domain",
-  "crates/player_engine",
-  "crates/team_engine",
-  "crates/strategy_engine",
-  "crates/map_engine",
-  "crates/battle_engine",
-  "crates/analytics_engine",
-  "crates/validation",
-  "crates/shared_types",
-]
+members = ["crates/shared_types", "crates/domain", "crates/player_engine", "crates/team_engine", "crates/strategy_engine", "crates/map_engine", "crates/battle_engine", "crates/analytics_engine", "crates/validation", "crates/core"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+serde_json = "1"
+wasm-bindgen = "0.2"
+serde-wasm-bindgen = "0.6"
+shared_types = { package = "nexus-shared-types", path = "crates/shared_types" }
+domain = { package = "nexus-domain", path = "crates/domain" }
+player_engine = { package = "nexus-player-engine", path = "crates/player_engine" }
+team_engine = { package = "nexus-team-engine", path = "crates/team_engine" }
+strategy_engine = { package = "nexus-strategy-engine", path = "crates/strategy_engine" }
+map_engine = { package = "nexus-map-engine", path = "crates/map_engine" }
+battle_engine = { package = "nexus-battle-engine", path = "crates/battle_engine" }
+analytics_engine = { package = "nexus-analytics-engine", path = "crates/analytics_engine" }
+validation = { package = "nexus-validation", path = "crates/validation" }
