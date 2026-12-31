@@ -1,4 +1,4 @@
-name: Publish Cloudflare Pages
+name: Publish GitHub Pages
 
 on:
   push:
@@ -9,13 +9,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloudflare-production
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  publish:
-    if: github.ref == 'refs/heads/main'
+  build:
     runs-on: ubuntu-latest
+    env:
+      NEXUS_BASE_PATH: /
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -36,10 +37,8 @@ jobs:
           cargo check --workspace --locked
           cargo test --workspace --locked
           cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Verify and build frontend
+      - name: Install and verify frontend
         working-directory: apps/web
-        env:
-          NEXUS_BASE_PATH: /
         run: |
           pnpm install --frozen-lockfile
           pnpm typecheck
@@ -48,9 +47,29 @@ jobs:
           pnpm test:wasm
           pnpm exec playwright install --with-deps chromium
           pnpm test:e2e --reporter=line
-      - name: Publish static files
-        uses: cloudflare/wrangler-action@v4
+      - name: Build and verify Pages artifact
+        working-directory: apps/web
+        env:
+          NEXUS_BASE_PATH: /strawberry-nexus/
+        run: |
+          pnpm build
+          node scripts/verify-pages.mjs
+          pnpm exec playwright test --config playwright.pages.config.ts --reporter=line
+      - uses: actions/upload-pages-artifact@v4
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy apps/web/dist --project-name=strawberry-nexus --branch=main
+          path: apps/web/dist
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy successful build
+        id: deployment
+        uses: actions/deploy-pages@v4
